@@ -22,11 +22,7 @@ export function SegmentedControl<T extends string>({
   return (
     <div className="grid min-w-0 gap-2">
       {label ? <span className="control-label truncate">{label}</span> : null}
-      <div
-        role="radiogroup"
-        aria-label={ariaLabel ?? label}
-        className="flex min-w-0 gap-0.5 rounded-lg border border-slate-300/70 bg-slate-100/80 p-0.5 dark:border-slate-700 dark:bg-slate-800/60"
-      >
+      <div role="radiogroup" aria-label={ariaLabel ?? label} className="segmented-control">
         {options.map((option) => {
           const selected = option.value === value;
           return (
@@ -36,11 +32,7 @@ export function SegmentedControl<T extends string>({
               role="radio"
               aria-checked={selected}
               onClick={() => onChange(option.value)}
-              className={`focus-ring flex-1 rounded-[0.3rem] px-2 py-1.5 text-xs font-bold capitalize transition duration-150 active:scale-[0.97] motion-reduce:transition-none motion-reduce:active:scale-100 ${
-                selected
-                  ? 'bg-white text-indigo-700 shadow-sm ring-1 ring-slate-200 dark:bg-slate-950 dark:text-indigo-300 dark:ring-slate-700'
-                  : 'text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200'
-              }`}
+              className="focus-ring"
             >
               {option.label}
             </button>

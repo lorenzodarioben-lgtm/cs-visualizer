@@ -1,15 +1,27 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useId, useMemo, useState, type KeyboardEvent } from 'react';
 import { ControlButton } from '../../../components/controls/ControlButton';
-import { SliderControl } from '../../../components/controls/SliderControl';
 import { SelectControl } from '../../../components/controls/SelectControl';
 import { SegmentedControl } from '../../../components/controls/SegmentedControl';
+import { DepthStage } from '../../../components/visualization/DepthStage';
+import { DepthViewSwitch } from '../../../components/visualization/DepthViewSwitch';
+import { useDepthView } from '../../../components/visualization/useDepthView';
+import { VisualizerHeading } from '../../../components/layout/VisualizerHeading';
 import { ExplanationPanel } from '../../../components/explanation/ExplanationPanel';
 import { PseudocodePanel } from '../../../components/explanation/PseudocodePanel';
 import { PlaybackControls } from '../../../components/layout/PlaybackControls';
 import { Legend } from '../../../components/visualization/Legend';
 import { StatusBadge, type StatusMap } from '../../../components/visualization/StatusBadge';
-import { speedToDelayMs, useAnimationController } from '../../../lib/animation/useAnimationController';
-import { cloneGrid, createGrid, HEAVY_WEIGHT, isSameCoord, randomObstacles } from '../algorithms/grid';
+import {
+  speedToDelayMs,
+  useAnimationController,
+} from '../../../lib/animation/useAnimationController';
+import {
+  cloneGrid,
+  createGrid,
+  HEAVY_WEIGHT,
+  isSameCoord,
+  randomObstacles,
+} from '../algorithms/grid';
 import { generatePathSteps } from '../algorithms/pathfinding';
 import { PATH_INFO } from '../algorithms/pathInfo';
 import { cellKey } from '../pathfindingTypes';
@@ -32,11 +44,14 @@ const ACTION_STATUS: StatusMap<PathStep['action']> = {
 };
 
 export function PathfindingVisualizer() {
+  const [view, setView] = useDepthView();
   const [algorithm, setAlgorithm] = useState<PathAlgorithm>('astar');
   const [brush, setBrush] = useState<Brush>('wall');
   const [speed, setSpeed] = useState(72);
   const [grid, setGrid] = useState<Grid>(() => randomObstacles(createGrid(ROWS, COLS), 7));
   const [painting, setPainting] = useState(false);
+  const [activeCell, setActiveCell] = useState<Coord>({ row: 0, col: 0 });
+  const gridId = useId();
 
   const steps = useMemo(() => generatePathSteps(grid, algorithm), [grid, algorithm]);
   const controller = useAnimationController<PathStep>(steps, speedToDelayMs(speed));
@@ -74,28 +89,136 @@ export function PathfindingVisualizer() {
   function clearWalls() {
     setGrid((prev) => {
       const next = cloneGrid(prev);
-      for (const row of next.cells) for (const cell of row) {
-        cell.wall = false;
-        cell.weight = 1;
-      }
+      for (const row of next.cells)
+        for (const cell of row) {
+          cell.wall = false;
+          cell.weight = 1;
+        }
       return next;
     });
   }
 
   const status = ACTION_STATUS[current.action];
 
+  function handleGridKey(event: KeyboardEvent<HTMLDivElement>) {
+    const { row, col } = activeCell;
+    switch (event.key) {
+      case 'ArrowUp':
+        setActiveCell({ row: Math.max(0, row - 1), col });
+        break;
+      case 'ArrowDown':
+        setActiveCell({ row: Math.min(grid.rows - 1, row + 1), col });
+        break;
+      case 'ArrowLeft':
+        setActiveCell({ row, col: Math.max(0, col - 1) });
+        break;
+      case 'ArrowRight':
+        setActiveCell({ row, col: Math.min(grid.cols - 1, col + 1) });
+        break;
+      case ' ':
+      case 'Enter':
+        paintCell(activeCell);
+        break;
+      default:
+        return;
+    }
+    event.preventDefault();
+  }
+
   return (
     <section className="viz-section">
+      <VisualizerHeading
+        title={info.label}
+        description="Draw walls and weights, then watch the search find a route."
+      />
       <div className="viz-column">
-        <div className="panel min-w-0 p-4">
-          <div className="viz-header">
-            <div className="min-w-0">
-              <p className="control-label">Pathfinding Visualizer</p>
-              <h2 className="mt-1 text-xl font-bold heading-strong">Grid search on walls and weights</h2>
+        <div className="viz-stage">
+          <div className="stage-header">
+            <div className="sort-stage-title">
+              <h3>Search grid</h3>
+              <StatusBadge tone={status.tone} label={status.label} />
             </div>
-            <PlaybackControls controller={controller} />
+            <DepthViewSwitch view={view} onChange={setView} />
           </div>
+          <PlaybackControls controller={controller} speed={speed} onSpeedChange={setSpeed} />
+          <div className="stage-body">
+            <div className="stage-metrics">
+              <Legend
+                items={[
+                  { label: 'Start', tone: 'done' },
+                  { label: 'Target', tone: 'swap' },
+                  { label: 'Wall', tone: 'wall' },
+                  { label: 'Frontier', tone: 'frontier' },
+                  { label: 'Visited', tone: 'visit' },
+                  { label: 'Path', tone: 'compare' },
+                  { label: 'Heavy', tone: 'weight' },
+                ]}
+              />
+              <div className="flex items-center gap-1.5">
+                <span className="pill">Visited: {current.visitedCount}</span>
+              </div>
+            </div>
 
+            <DepthStage
+              className="path-canvas"
+              view={view}
+              revision={current}
+              onMouseLeave={() => setPainting(false)}
+              onMouseUp={() => setPainting(false)}
+            >
+              <div
+                className="path-grid focus-ring"
+                style={{ gridTemplateColumns: `repeat(${grid.cols}, minmax(0, 1fr))` }}
+                role="grid"
+                aria-label="Pathfinding grid"
+                aria-describedby={`${gridId}-hint`}
+                aria-activedescendant={`${gridId}-${cellKey(activeCell.row, activeCell.col)}`}
+                tabIndex={0}
+                onKeyDown={handleGridKey}
+              >
+                {grid.cells.map((row, index) => (
+                  <div className="contents" role="row" key={index}>
+                    {row.map((cell) => {
+                      const key = cellKey(cell.row, cell.col);
+                      const isStart = isSameCoord(cell, grid.start);
+                      const isEnd = isSameCoord(cell, grid.end);
+                      return (
+                        <GridCellView
+                          key={key}
+                          id={`${gridId}-${key}`}
+                          label={`Row ${cell.row + 1}, column ${cell.col + 1}`}
+                          focused={isSameCoord(cell, activeCell)}
+                          isStart={isStart}
+                          isEnd={isEnd}
+                          isWall={cell.wall}
+                          isHeavy={cell.weight > 1}
+                          weight={cell.weight}
+                          isPath={path.has(key)}
+                          isCurrent={current.current === key}
+                          isVisited={visited.has(key)}
+                          isFrontier={frontier.has(key)}
+                          onPaintStart={() => {
+                            setPainting(true);
+                            paintCell({ row: cell.row, col: cell.col });
+                          }}
+                          onPaintEnter={() => {
+                            if (painting) paintCell({ row: cell.row, col: cell.col });
+                          }}
+                        />
+                      );
+                    })}
+                  </div>
+                ))}
+                <PathRoute cells={current.path} rows={grid.rows} columns={grid.cols} />
+              </div>
+            </DepthStage>
+            <p id={`${gridId}-hint`} className="mt-3 text-xs text-body">
+              Pick a brush, then drag to paint. With the keyboard, use the arrow keys to move and
+              Space or Enter to paint.
+            </p>
+          </div>
+        </div>
+        <div className="viz-settings">
           <div className="control-tray sm:grid-cols-2 xl:grid-cols-4">
             <SelectControl
               label="Algorithm"
@@ -113,9 +236,10 @@ export function PathfindingVisualizer() {
                 { value: 'erase', label: 'Erase' },
               ]}
             />
-            <SliderControl label="Speed" min={1} max={100} suffix="%" value={speed} onChange={setSpeed} />
             <div className="flex flex-wrap items-end gap-2">
-              <ControlButton onClick={() => setGrid(randomObstacles(createGrid(ROWS, COLS), Date.now() % 997))}>
+              <ControlButton
+                onClick={() => setGrid(randomObstacles(createGrid(ROWS, COLS), Date.now() % 997))}
+              >
                 Random maze
               </ControlButton>
               <ControlButton variant="ghost" onClick={clearWalls}>
@@ -126,70 +250,6 @@ export function PathfindingVisualizer() {
               </ControlButton>
             </div>
           </div>
-        </div>
-
-        <div className="panel min-w-0 p-4">
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/70 pb-3 dark:border-slate-800">
-            <Legend
-              items={[
-                { label: 'Start', className: 'bg-emerald-500' },
-                { label: 'Target', className: 'bg-rose-500' },
-                { label: 'Frontier', className: 'bg-sky-400' },
-                { label: 'Visited', className: 'bg-indigo-400' },
-                { label: 'Path', className: 'bg-amber-400' },
-                { label: 'Heavy', className: 'bg-orange-300' },
-              ]}
-            />
-            <div className="flex items-center gap-1.5">
-              <StatusBadge tone={status.tone} label={status.label} />
-              <span className="pill">Visited: {current.visitedCount}</span>
-            </div>
-          </div>
-
-          <div
-            className="canvas-surface min-w-0 select-none p-2"
-            onMouseLeave={() => setPainting(false)}
-            onMouseUp={() => setPainting(false)}
-          >
-            <div
-              className="mx-auto grid w-full max-w-3xl gap-[2px]"
-              style={{ gridTemplateColumns: `repeat(${grid.cols}, minmax(0, 1fr))` }}
-              role="grid"
-              aria-label="Pathfinding grid. Click and drag to draw walls"
-            >
-              {grid.cells.map((row) =>
-                row.map((cell) => {
-                  const key = cellKey(cell.row, cell.col);
-                  const isStart = isSameCoord(cell, grid.start);
-                  const isEnd = isSameCoord(cell, grid.end);
-                  return (
-                    <GridCellView
-                      key={key}
-                      isStart={isStart}
-                      isEnd={isEnd}
-                      isWall={cell.wall}
-                      isHeavy={cell.weight > 1}
-                      isPath={path.has(key)}
-                      isCurrent={current.current === key}
-                      isVisited={visited.has(key)}
-                      isFrontier={frontier.has(key)}
-                      onPaintStart={() => {
-                        setPainting(true);
-                        paintCell({ row: cell.row, col: cell.col });
-                      }}
-                      onPaintEnter={() => {
-                        if (painting) paintCell({ row: cell.row, col: cell.col });
-                      }}
-                    />
-                  );
-                }),
-              )}
-            </div>
-          </div>
-          <p className="mt-3 text-xs text-slate-500 dark:text-slate-400">
-            Tip: pick a brush, then click and drag on the grid to draw walls or heavy terrain. Compare
-            how BFS, Dijkstra, and A* explore the same maze.
-          </p>
         </div>
       </div>
 
@@ -211,10 +271,14 @@ export function PathfindingVisualizer() {
 }
 
 type GridCellViewProps = {
+  id: string;
+  label: string;
+  focused: boolean;
   isStart: boolean;
   isEnd: boolean;
   isWall: boolean;
   isHeavy: boolean;
+  weight: number;
   isPath: boolean;
   isCurrent: boolean;
   isVisited: boolean;
@@ -223,28 +287,84 @@ type GridCellViewProps = {
   onPaintEnter: () => void;
 };
 
-function cellClass(props: GridCellViewProps): string {
-  if (props.isStart) return 'bg-emerald-500';
-  if (props.isEnd) return 'bg-rose-500';
-  if (props.isWall) return 'bg-slate-700 dark:bg-slate-950';
-  if (props.isPath) return 'bg-amber-400';
-  if (props.isCurrent) return 'bg-fuchsia-500';
-  if (props.isFrontier) return 'bg-sky-400/80';
-  if (props.isVisited) return 'bg-indigo-400/70';
-  if (props.isHeavy) return 'bg-orange-200 dark:bg-orange-400/30';
-  return 'bg-white/70 dark:bg-slate-800/60';
+function cellTone(props: GridCellViewProps) {
+  if (props.isStart) return 'done';
+  if (props.isEnd) return 'swap';
+  if (props.isWall) return 'wall';
+  if (props.isPath) return 'compare';
+  if (props.isCurrent) return 'pivot';
+  if (props.isFrontier) return 'frontier';
+  if (props.isVisited) return 'visit';
+  if (props.isHeavy) return 'weight';
 }
 
 function GridCellView(props: GridCellViewProps) {
+  const pin = props.isStart || props.isEnd || props.isCurrent;
+  const shape = props.isWall
+    ? 'wall'
+    : pin
+      ? 'pin'
+      : props.isHeavy || props.isFrontier
+        ? 'tile'
+        : undefined;
+  const mark = props.isStart
+    ? 'S'
+    : props.isEnd
+      ? 'T'
+      : props.isHeavy && !props.isWall && !props.isPath
+        ? props.weight
+        : undefined;
+  const terrain = props.isStart
+    ? 'start'
+    : props.isEnd
+      ? 'target'
+      : props.isWall
+        ? 'wall'
+        : props.isHeavy
+          ? 'weighted'
+          : 'open';
   return (
     <div
       role="gridcell"
+      id={props.id}
+      aria-label={`${props.label}, ${terrain}`}
       onMouseDown={(event) => {
         event.preventDefault();
         props.onPaintStart();
       }}
       onMouseEnter={props.onPaintEnter}
-      className={`aspect-square cursor-crosshair rounded-[3px] transition-colors duration-150 hover:ring-2 hover:ring-inset hover:ring-indigo-400/70 ${cellClass(props)}`}
-    />
+      className="path-cell"
+      data-tone={cellTone(props)}
+      data-focused={props.focused || undefined}
+      data-depth-shape={shape}
+      data-depth={shape === 'wall' ? 1 : pin ? 0.78 : shape === 'tile' ? 0.38 : undefined}
+    >
+      {mark !== undefined && (
+        <span className="path-mark" aria-hidden="true">
+          {mark}
+        </span>
+      )}
+    </div>
+  );
+}
+
+function PathRoute({ cells, rows, columns }: { cells: string[]; rows: number; columns: number }) {
+  if (cells.length < 2) return null;
+  const points = cells
+    .map((cell) => {
+      const [row, column] = cell.split('-').map(Number);
+      return `${column + 0.5},${row + 0.5}`;
+    })
+    .join(' ');
+  return (
+    <svg
+      className="path-route"
+      viewBox={`0 0 ${columns} ${rows}`}
+      preserveAspectRatio="none"
+      aria-hidden="true"
+    >
+      <polyline className="route-bed" points={points} />
+      <polyline className="route-line" points={points} />
+    </svg>
   );
 }

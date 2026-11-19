@@ -1,18 +1,18 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" class="dark">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="description" content="Interactive data structures and algorithms visualizer." />
+    <link rel="icon" href="/scope.svg" type="image/svg+xml" />
     <title>CS Visualizer</title>
     <script>
-      // Apply the saved/system theme before paint to avoid a flash of the wrong theme.
+      // Apply the saved theme before paint to avoid a flash of the default theme.
       (function () {
         try {
           var stored = localStorage.getItem('cs-visualizer:theme');
-          var prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-          if (stored === 'dark' || (stored === null && prefersDark)) {
-            document.documentElement.classList.add('dark');
+          if (stored === 'light') {
+            document.documentElement.classList.remove('dark');
           }
         } catch (e) {
           /* ignore storage access errors */

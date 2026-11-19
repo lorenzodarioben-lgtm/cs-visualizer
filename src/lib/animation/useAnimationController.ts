@@ -35,17 +35,20 @@ export function useAnimationController<T>(steps: T[], speedMs: number): Animatio
   useEffect(() => {
     if (!isPlaying || totalSteps <= 1) return;
 
-    const interval = window.setInterval(() => {
-      setCurrentStepIndex((index) => {
-        if (index >= maxIndex) {
-          if (loop) return 0;
-          window.clearInterval(interval);
-          setIsPlaying(false);
-          return index;
-        }
-        return index + 1;
-      });
-    }, Math.max(80, speedMs));
+    const interval = window.setInterval(
+      () => {
+        setCurrentStepIndex((index) => {
+          if (index >= maxIndex) {
+            if (loop) return 0;
+            window.clearInterval(interval);
+            setIsPlaying(false);
+            return index;
+          }
+          return index + 1;
+        });
+      },
+      Math.max(80, speedMs),
+    );
 
     return () => window.clearInterval(interval);
   }, [isPlaying, loop, maxIndex, speedMs, totalSteps]);
@@ -120,5 +123,5 @@ export function useAnimationController<T>(steps: T[], speedMs: number): Animatio
 }
 
 export function speedToDelayMs(speed: number): number {
-  return Math.max(80, 1_080 - speed * 10);
+  return Math.max(80, Math.round(930 - speed * 8.5));
 }

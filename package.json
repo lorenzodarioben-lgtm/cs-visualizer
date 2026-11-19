@@ -17,12 +17,13 @@
     "format:check": "prettier --check ."
   },
   "dependencies": {
+    "@fontsource-variable/bricolage-grotesque": "^5.3.0",
     "@fontsource-variable/jetbrains-mono": "^5.2.8",
-    "@fontsource-variable/space-grotesk": "^5.2.10",
     "@phosphor-icons/react": "^2.1.10",
     "@vitejs/plugin-react": "latest",
     "react": "latest",
     "react-dom": "latest",
+    "three": "^0.187.0",
     "typescript": "latest",
     "vite": "latest"
   },
@@ -33,6 +34,7 @@
     "@testing-library/user-event": "latest",
     "@types/react": "^19.2.17",
     "@types/react-dom": "^19.2.3",
+    "@types/three": "^0.187.0",
     "autoprefixer": "latest",
     "eslint": "latest",
     "eslint-config-prettier": "latest",

@@ -4,8 +4,6 @@ import type { AnimationController } from './useAnimationController';
 function isTypingTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
   const tag = target.tagName;
-  // Allow range sliders to keep their native arrow behaviour handled separately.
-  if (tag === 'INPUT' && (target as HTMLInputElement).type === 'range') return false;
   return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable;
 }
 
@@ -30,6 +28,8 @@ export function useKeyboardShortcuts<T>(controller: AnimationController<T>, enab
       switch (event.key) {
         case ' ':
         case 'Spacebar':
+          if (event.target instanceof HTMLElement && event.target.closest('button, summary'))
+            return;
           event.preventDefault();
           if (isPlaying) controller.pause();
           else if (canGoForward) controller.resume();

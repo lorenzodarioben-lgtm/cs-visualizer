@@ -1,3 +1,5 @@
+import { CaretDown } from '@phosphor-icons/react';
+
 export type SelectOption<T extends string> = {
   value: T;
   label: string;
@@ -20,17 +22,20 @@ export function SelectControl<T extends string>({
   return (
     <label className="grid min-w-0 gap-2">
       <span className="control-label truncate">{label}</span>
-      <select
-        className="control-input w-full min-w-0"
-        value={value}
-        onChange={(event) => onChange(event.target.value as T)}
-      >
-        {options.map((option) => (
-          <option key={option.value} value={option.value}>
-            {option.label}
-          </option>
-        ))}
-      </select>
+      <span className="select-wrap">
+        <select
+          className="control-input"
+          value={value}
+          onChange={(event) => onChange(event.target.value as T)}
+        >
+          {options.map((option) => (
+            <option key={option.value} value={option.value}>
+              {option.label}
+            </option>
+          ))}
+        </select>
+        <CaretDown size={13} aria-hidden="true" />
+      </span>
     </label>
   );
 }

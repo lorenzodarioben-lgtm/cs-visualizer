@@ -1,18 +1,34 @@
-import { ArrowCounterClockwise, Pause, Play, Repeat, SkipBack, SkipForward } from '@phosphor-icons/react';
-import type { ReactNode } from 'react';
+import {
+  ArrowCounterClockwise,
+  Pause,
+  Play,
+  Repeat,
+  SkipBack,
+  SkipForward,
+} from '@phosphor-icons/react';
+import type { CSSProperties } from 'react';
 import { ControlButton } from '../controls/ControlButton';
+import { SliderControl } from '../controls/SliderControl';
 import type { AnimationController } from '../../lib/animation/useAnimationController';
 import { useKeyboardShortcuts } from '../../lib/animation/useKeyboardShortcuts';
 
 type PlaybackControlsProps<T> = {
   controller: AnimationController<T>;
+  speed: number;
+  onSpeedChange: (speed: number) => void;
 };
 
-export function PlaybackControls<T>({ controller }: PlaybackControlsProps<T>) {
+export function PlaybackControls<T>({
+  controller,
+  speed,
+  onSpeedChange,
+}: PlaybackControlsProps<T>) {
   const { totalSteps, currentStepIndex, isPlaying } = controller;
   useKeyboardShortcuts(controller);
   const atEnd = !controller.canGoForward;
   const stepNumber = totalSteps === 0 ? 0 : currentStepIndex + 1;
+  const progress = totalSteps > 1 ? (currentStepIndex / (totalSteps - 1)) * 100 : 0;
+  const playLabel = isPlaying ? 'Pause' : atEnd && totalSteps > 1 ? 'Replay' : 'Play';
 
   function handlePlayPause() {
     if (isPlaying) {
@@ -25,66 +41,106 @@ export function PlaybackControls<T>({ controller }: PlaybackControlsProps<T>) {
   }
 
   return (
-    <div className="grid min-w-0 gap-2.5 lg:w-80 lg:shrink-0">
-      <div className="flex flex-wrap items-center gap-1.5">
+    <div className="playback" aria-label="Playback controls" role="group">
+      <div className="playback-row">
         <ControlButton
           variant="primary"
           onClick={handlePlayPause}
-          aria-label={isPlaying ? 'Pause' : 'Play'}
-          className="min-w-[6.25rem]"
+          aria-keyshortcuts="Space"
+          disabled={totalSteps <= 1}
+          className="playback-primary"
         >
-          {isPlaying ? <Pause size={14} weight="fill" /> : <Play size={14} weight="fill" />}
-          {isPlaying ? 'Pause' : atEnd ? 'Replay' : 'Play'}
-        </ControlButton>
-        <ControlButton onClick={controller.previous} disabled={!controller.canGoBack} aria-label="Previous step">
-          <SkipBack size={14} weight="fill" /> Prev
-        </ControlButton>
-        <ControlButton onClick={controller.next} disabled={!controller.canGoForward} aria-label="Next step">
-          Next <SkipForward size={14} weight="fill" />
-        </ControlButton>
-        <ControlButton variant="ghost" onClick={controller.reset} aria-label="Reset to start">
-          <ArrowCounterClockwise size={14} weight="bold" /> Reset
+          {isPlaying ? (
+            <Pause size={18} weight="fill" aria-hidden="true" />
+          ) : (
+            <Play size={18} weight="fill" aria-hidden="true" />
+          )}
+          {playLabel}
         </ControlButton>
         <ControlButton
-          variant={controller.loop ? 'primary' : 'ghost'}
+          className="transport-icon"
+          onClick={controller.previous}
+          disabled={!controller.canGoBack}
+          aria-label="Previous step"
+          aria-keyshortcuts="ArrowLeft"
+          title="Previous step (←)"
+        >
+          <SkipBack size={16} weight="fill" aria-hidden="true" />
+          <span>Back</span>
+        </ControlButton>
+        <ControlButton
+          className="transport-icon"
+          onClick={controller.next}
+          disabled={!controller.canGoForward}
+          aria-label="Next step"
+          aria-keyshortcuts="ArrowRight"
+          title="Next step (→)"
+        >
+          <SkipForward size={16} weight="fill" aria-hidden="true" />
+          <span>Next</span>
+        </ControlButton>
+        <ControlButton
+          className="transport-icon"
+          variant="ghost"
+          onClick={controller.reset}
+          aria-label="Reset to start"
+          aria-keyshortcuts="R"
+          title="Reset to start (R)"
+        >
+          <ArrowCounterClockwise size={17} aria-hidden="true" />
+          <span>Reset</span>
+        </ControlButton>
+        <ControlButton
+          className="transport-icon"
+          variant="ghost"
           onClick={controller.toggleLoop}
           aria-pressed={controller.loop}
           aria-label="Toggle loop playback"
           title="Loop playback"
         >
-          <Repeat size={14} weight="bold" /> Loop
+          <Repeat size={17} aria-hidden="true" />
+          <span>Loop</span>
         </ControlButton>
-        <span className="pill ml-auto">
-          Step {stepNumber} / {totalSteps}
-        </span>
       </div>
-      <label className="flex items-center">
-        <span className="sr-only">Timeline scrubber</span>
-        <input
-          type="range"
-          min={0}
-          max={Math.max(0, totalSteps - 1)}
-          value={currentStepIndex}
-          onChange={(event) => controller.setStepIndex(Number(event.target.value))}
-          disabled={totalSteps <= 1}
-          aria-label="Jump to step"
-          className="focus-ring h-1.5 w-full cursor-pointer appearance-none rounded-full bg-slate-200 accent-indigo-600 transition-colors hover:bg-slate-300 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-slate-800 dark:hover:bg-slate-700"
+      <div className="playback-sliders">
+        <label className="playback-timeline">
+          <span className="control-label">Timeline</span>
+          <span className="playback-count">
+            Step {stepNumber} / {totalSteps}
+          </span>
+          <input
+            type="range"
+            min={0}
+            max={Math.max(0, totalSteps - 1)}
+            value={currentStepIndex}
+            onChange={(event) => controller.setStepIndex(Number(event.target.value))}
+            disabled={totalSteps <= 1}
+            aria-label="Jump to step"
+            aria-valuetext={`Step ${stepNumber} of ${totalSteps}`}
+            className="range-input focus-ring"
+            style={{ '--range-progress': `${progress}%` } as CSSProperties}
+          />
+        </label>
+        <SliderControl
+          label="Speed"
+          min={1}
+          max={100}
+          value={speed}
+          suffix="%"
+          onChange={onSpeedChange}
         />
-      </label>
-      <p className="hidden flex-wrap items-center gap-1.5 text-[0.7rem] text-slate-400 dark:text-slate-500 sm:flex">
-        <Kbd>Space</Kbd> play/pause
-        <Kbd>←</Kbd>
-        <Kbd>→</Kbd> step
-        <Kbd>R</Kbd> reset
+      </div>
+      <p className="playback-shortcuts">
+        <span>
+          <kbd>Space</kbd> play/pause
+        </span>
+        <span>
+          <kbd>←</kbd> <kbd>→</kbd> step
+        </span>
+        <span>
+          <kbd>R</kbd> reset
+        </span>
       </p>
     </div>
-  );
-}
-
-function Kbd({ children }: { children: ReactNode }) {
-  return (
-    <kbd className="rounded border border-slate-200 bg-slate-100 px-1.5 py-0.5 font-mono text-[0.65rem] font-semibold text-slate-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400">
-      {children}
-    </kbd>
   );
 }

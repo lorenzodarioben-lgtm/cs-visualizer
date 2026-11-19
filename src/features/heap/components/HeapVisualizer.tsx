@@ -1,33 +1,71 @@
-import { useMemo, useState } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ControlButton } from '../../../components/controls/ControlButton';
-import { SliderControl } from '../../../components/controls/SliderControl';
 import { SegmentedControl } from '../../../components/controls/SegmentedControl';
+import { DepthStage } from '../../../components/visualization/DepthStage';
+import {
+  nodeTransitionDuration,
+  scrollDepthStructure,
+  traceNodeIds,
+  useDepthMotion,
+} from '../../../components/visualization/depthMotion';
+import { DepthViewSwitch } from '../../../components/visualization/DepthViewSwitch';
+import { useDepthView } from '../../../components/visualization/useDepthView';
+import { VisualizerHeading } from '../../../components/layout/VisualizerHeading';
 import { ExplanationPanel } from '../../../components/explanation/ExplanationPanel';
 import { PseudocodePanel } from '../../../components/explanation/PseudocodePanel';
 import { PlaybackControls } from '../../../components/layout/PlaybackControls';
 import { Legend } from '../../../components/visualization/Legend';
+import { StatusBadge } from '../../../components/visualization/StatusBadge';
 import { speedToDelayMs } from '../../../lib/animation/useAnimationController';
 import { useStepSequence } from '../../../lib/animation/useStepSequence';
 import { parseNumberList } from '../../../lib/utils/arrays';
-import { finalHeapFromSteps, heapExtractRootSteps, heapifySteps, heapInsertSteps, heapPeekSteps } from '../algorithms/minHeap';
+import {
+  finalHeapFromSteps,
+  heapExtractRootSteps,
+  heapifySteps,
+  heapInsertSteps,
+  heapPeekSteps,
+} from '../algorithms/minHeap';
 import type { HeapOrder, HeapStep } from '../heapTypes';
 
-const pseudocode = ['insert/extract/heapify operation', 'compare parent and child nodes', 'while heap property is violated', '  swap parent toward the root', 'finish with a valid heap'];
+const pseudocode = [
+  'insert/extract/heapify operation',
+  'compare parent and child nodes',
+  'while heap property is violated',
+  '  swap parent toward the root',
+  'finish with a valid heap',
+];
 
 const INITIAL_ARRAY = [42, 15, 23, 8, 16, 4, 31];
 
 export function HeapVisualizer() {
+  const [view, setView] = useDepthView();
   const [order, setOrder] = useState<HeapOrder>('min');
   const [value, setValue] = useState(12);
   const [rawArray, setRawArray] = useState('42, 15, 23, 8, 16, 4, 31');
   const [speed, setSpeed] = useState(52);
-  const { data: heap, steps, controller, run } = useStepSequence<HeapStep, number[]>({
+  const [inspectedIndex, setInspectedIndex] = useState<number | null>(null);
+  const {
+    data: heap,
+    steps,
+    controller,
+    run,
+  } = useStepSequence<HeapStep, number[]>({
     initialData: finalHeapFromSteps(heapifySteps(INITIAL_ARRAY)),
     initialSteps: heapifySteps(INITIAL_ARRAY),
     deriveData: finalHeapFromSteps,
     speedMs: speedToDelayMs(speed),
   });
   const current = controller.currentStep ?? steps[0];
+  const duration = nodeTransitionDuration(speedToDelayMs(speed));
+  const motionStage = useDepthMotion(
+    steps,
+    controller.currentStepIndex,
+    view === 'depth',
+    duration,
+  );
+  const ids = useMemo(() => traceNodeIds(steps, (step) => step.heap, moveHeapIds), [steps]);
+  const frame = ids[controller.currentStepIndex] ?? ids[0];
 
   function changeOrder(next: HeapOrder) {
     setOrder(next);
@@ -36,20 +74,99 @@ export function HeapVisualizer() {
   }
 
   const displayHeap = current.heap;
-  const levels = useMemo(() => heapLevels(displayHeap), [displayHeap]);
+  const levelCount = displayHeap.length ? Math.floor(Math.log2(displayHeap.length)) + 1 : 0;
+  const heapScroller = useRef<HTMLDivElement>(null);
+
+  useLayoutEffect(() => {
+    const scroller = heapScroller.current;
+    if (view === 'depth' && scroller) {
+      scroller.scrollLeft = (scroller.scrollWidth - scroller.clientWidth) / 2;
+    }
+  }, [levelCount, view]);
 
   return (
     <section className="viz-section">
+      <VisualizerHeading
+        title={order === 'min' ? 'Min-heap' : 'Max-heap'}
+        description="See how each operation restores the heap property."
+      />
       <div className="viz-column">
-        <div className="panel min-w-0 p-4">
-          <div className="viz-header">
-            <div className="min-w-0">
-              <p className="control-label">Heap Operations Visualizer</p>
-              <h2 className="mt-1 text-xl font-bold heading-strong">{order === 'min' ? 'Min' : 'Max'}-heap tree and backing array</h2>
-            </div>
-            <PlaybackControls controller={controller} />
+        <div className="viz-stage">
+          <div className="stage-header">
+            <h3>Heap structure</h3>
+            <DepthViewSwitch view={view} onChange={setView} />
           </div>
+          <PlaybackControls controller={controller} speed={speed} onSpeedChange={setSpeed} />
+          <div className="stage-body">
+            <div className="stage-metrics">
+              <Legend
+                items={[
+                  { label: 'Compared', tone: 'compare' },
+                  { label: 'Swapped', tone: 'swap' },
+                  { label: 'Normal', tone: 'visit' },
+                ]}
+              />
+              <StatusBadge
+                tone={current.valid ? 'done' : 'swap'}
+                label={current.valid ? 'Valid heap' : 'Fixing heap'}
+              />
+            </div>
 
+            <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_12rem]">
+              <DepthStage
+                role="img"
+                aria-label={`${order === 'min' ? 'Min' : 'Max'}-heap binary tree with ${displayHeap.length} nodes`}
+                className="heap-depth"
+                view={view}
+                revision={current}
+                selection={inspectedIndex}
+                durationMs={duration}
+                ref={motionStage}
+              >
+                <div
+                  className="heap-canvas"
+                  data-depth-scroll=""
+                  ref={heapScroller}
+                  tabIndex={displayHeap.length > 7 ? 0 : undefined}
+                  onKeyDown={scrollDepthStructure}
+                >
+                  {displayHeap.length === 0 ? (
+                    <p className="text-body p-4 text-sm">
+                      The heap is empty. Insert a value or heapify an array.
+                    </p>
+                  ) : (
+                    <HeapTree
+                      step={current}
+                      ids={frame}
+                      inspectedIndex={inspectedIndex}
+                      depthView={view === 'depth'}
+                    />
+                  )}
+                </div>
+              </DepthStage>
+              <div className="viz-card min-w-0">
+                <p className="control-label mb-3">Backing array</p>
+                {displayHeap.length === 0 ? (
+                  <p className="text-sm text-slate-500 dark:text-slate-400">Empty</p>
+                ) : (
+                  <div className="grid grid-cols-4 gap-2">
+                    {displayHeap.map((item, index) => (
+                      <HeapArrayCell
+                        key={`${item}-${index}`}
+                        value={item}
+                        index={index}
+                        step={current}
+                        inspected={index === inspectedIndex}
+                        onInspect={setInspectedIndex}
+                      />
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+        <div className="viz-settings">
           <div className="control-tray sm:grid-cols-2 lg:grid-cols-3">
             <SegmentedControl
               label="Heap order"
@@ -62,57 +179,42 @@ export function HeapVisualizer() {
             />
             <label className="grid min-w-0 gap-2">
               <span className="control-label">Value</span>
-              <input className="control-input" type="number" value={value} onChange={(event) => setValue(Number(event.target.value))} />
+              <input
+                className="control-input"
+                type="number"
+                value={value}
+                onChange={(event) => setValue(Number(event.target.value))}
+              />
             </label>
-            <SliderControl label="Speed" min={1} max={100} suffix="%" value={speed} onChange={setSpeed} />
             <div className="flex flex-wrap items-end gap-2 sm:col-span-2 lg:col-span-3">
-              <ControlButton variant="primary" onClick={() => run(heapInsertSteps(heap, value, order))}>Insert</ControlButton>
-              <ControlButton onClick={() => run(heapExtractRootSteps(heap, order))}>Extract {order === 'min' ? 'min' : 'max'}</ControlButton>
-              <ControlButton onClick={() => run(heapPeekSteps(heap, order), { mutate: false })}>Peek</ControlButton>
+              <ControlButton
+                variant="primary"
+                onClick={() => run(heapInsertSteps(heap, value, order))}
+              >
+                Insert
+              </ControlButton>
+              <ControlButton onClick={() => run(heapExtractRootSteps(heap, order))}>
+                Extract {order === 'min' ? 'min' : 'max'}
+              </ControlButton>
+              <ControlButton onClick={() => run(heapPeekSteps(heap, order), { mutate: false })}>
+                Peek
+              </ControlButton>
             </div>
             <label className="grid min-w-0 gap-2 sm:col-span-2 lg:col-span-2">
               <span className="control-label">Heapify from array</span>
-              <input className="control-input" value={rawArray} onChange={(event) => setRawArray(event.target.value)} />
+              <input
+                className="control-input"
+                value={rawArray}
+                onChange={(event) => setRawArray(event.target.value)}
+              />
             </label>
             <div className="flex items-end">
-              <ControlButton className="w-full" onClick={() => run(heapifySteps(parseNumberList(rawArray), order))}>Heapify</ControlButton>
-            </div>
-          </div>
-        </div>
-
-        <div className="panel min-w-0 p-4">
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/70 pb-3 dark:border-slate-800">
-            <Legend items={[{ label: 'Compared', className: 'bg-amber-400' }, { label: 'Swapped', className: 'bg-rose-500' }, { label: 'Normal', className: 'bg-indigo-500' }]} />
-            <span className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 font-mono text-[0.7rem] font-semibold uppercase tracking-[0.08em] ${current.valid ? 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-500/20 dark:bg-emerald-500/10 dark:text-emerald-300' : 'border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-500/20 dark:bg-rose-500/10 dark:text-rose-300'}`}>{current.valid ? 'Valid heap' : 'Fixing heap'}</span>
-          </div>
-
-          <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_16rem]">
-            <div
-              role="img"
-              aria-label={`${order === 'min' ? 'Min' : 'Max'}-heap binary tree with ${displayHeap.length} nodes`}
-              className="canvas-surface flex min-h-[12rem] min-w-0 items-center justify-center overflow-x-auto p-5"
-            >
-              {displayHeap.length === 0 ? (
-                <p className="text-sm font-semibold text-slate-500 dark:text-slate-400">The heap is empty. Insert a value or heapify an array.</p>
-              ) : (
-                <div className="grid min-w-max gap-5">
-                  {levels.map((level, levelIndex) => (
-                    <div className="flex justify-center gap-3 sm:gap-4" key={levelIndex}>
-                      {level.map(({ value: nodeValue, index }) => <HeapNode key={index} value={nodeValue} index={index} step={current} />)}
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-            <div className="viz-card min-w-0">
-              <p className="control-label mb-3">Backing array</p>
-              {displayHeap.length === 0 ? (
-                <p className="text-sm text-slate-500 dark:text-slate-400">Empty</p>
-              ) : (
-                <div className="grid grid-cols-4 gap-2">
-                  {displayHeap.map((item, index) => <HeapArrayCell key={`${item}-${index}`} value={item} index={index} step={current} />)}
-                </div>
-              )}
+              <ControlButton
+                className="w-full"
+                onClick={() => run(heapifySteps(parseNumberList(rawArray), order))}
+              >
+                Heapify
+              </ControlButton>
             </div>
           </div>
         </div>
@@ -133,34 +235,167 @@ export function HeapVisualizer() {
         }}
       >
         <PseudocodePanel lines={pseudocode} activeLine={current.codeLine} />
-        {current.result !== undefined && <div className="rounded-2xl bg-emerald-50 p-3 text-sm font-semibold text-emerald-800">Returned value: {current.result}</div>}
+        {current.result !== undefined && (
+          <div className="surface-inset p-3 text-sm font-semibold">
+            Returned value: {current.result}
+          </div>
+        )}
       </ExplanationPanel>
     </section>
   );
 }
 
-function heapLevels(heap: number[]) {
-  const levels: { value: number; index: number }[][] = [];
-  for (let i = 0; i < heap.length; i += 1) {
-    const level = Math.floor(Math.log2(i + 1));
-    levels[level] ??= [];
-    levels[level].push({ value: heap[i], index: i });
+function moveHeapIds(
+  ids: readonly number[],
+  before: HeapStep,
+  after: HeapStep,
+  newId: () => number,
+) {
+  if (after.heap.length > before.heap.length) return [...ids, newId()];
+  if (after.heap.length < before.heap.length)
+    return after.heap.length ? [ids.at(-1)!, ...ids.slice(1, -1)] : [];
+  if (after.action === 'swap' && after.swappedIndices?.length === 2) {
+    const [parent, child] = after.swappedIndices;
+    const next = [...ids];
+    [next[parent], next[child]] = [next[child], next[parent]];
+    return next;
   }
-  return levels;
+  return ids;
 }
 
-function HeapNode({ value, index, step }: { value: number; index: number; step: HeapStep }) {
-  const active = step.comparedIndices?.includes(index);
-  const swapped = step.swappedIndices?.includes(index);
-  return <div className={`flex h-14 w-14 items-center justify-center rounded-xl border-[3px] border-white font-mono text-lg font-semibold text-white shadow-md transition-colors duration-300 dark:border-slate-950 ${swapped ? 'bg-rose-500' : active ? 'bg-amber-400' : 'bg-indigo-500'}`} title={`Index ${index}`}>{value}</div>;
-}
+function HeapTree({
+  step,
+  ids,
+  inspectedIndex,
+  depthView,
+}: {
+  step: HeapStep;
+  ids: readonly number[];
+  inspectedIndex: number | null;
+  depthView: boolean;
+}) {
+  const depth = Math.floor(Math.log2(step.heap.length));
+  const width = depthView ? Math.max(350, 2 ** depth * 68) : Math.max(280, 2 ** depth * 64);
+  const pitch = depthView ? 72 : 63;
+  const height = Math.max(180, 90 + depth * pitch);
+  const positions = step.heap.map((_, index) => {
+    const level = Math.floor(Math.log2(index + 1));
+    const columns = 2 ** level;
+    const column = index + 1 - columns;
+    return { x: (width * (column + 0.5)) / columns, y: 44 + level * pitch, level };
+  });
 
-function HeapArrayCell({ value, index, step }: { value: number; index: number; step: HeapStep }) {
-  const active = step.comparedIndices?.includes(index);
-  const swapped = step.swappedIndices?.includes(index);
   return (
-    <div className={`rounded-lg p-1.5 text-center font-mono text-sm font-semibold tabular-nums transition-colors duration-300 ${swapped ? 'bg-rose-100 text-rose-700 dark:bg-rose-500/15 dark:text-rose-300' : active ? 'bg-amber-100 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300' : 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-200'}`}>
-      <span className="block text-[0.6rem] text-slate-400 dark:text-slate-500">{index}</span>{value}
+    <svg
+      width={width}
+      height={height}
+      viewBox={`0 0 ${width} ${height}`}
+      aria-hidden="true"
+      className={depthView && depth <= 2 ? 'heap-tree-compact' : undefined}
+    >
+      {positions.slice(1).map((child, index) => {
+        const parentIndex = Math.floor(index / 2);
+        const parent = positions[parentIndex];
+        const tone = heapTone(step, index + 1);
+        return (
+          <line
+            className="trace-edge"
+            data-depth-edge=""
+            data-depth-from={ids[parentIndex]}
+            data-depth-to={ids[index + 1]}
+            data-active={
+              inspectedIndex === parentIndex || inspectedIndex === index + 1 || undefined
+            }
+            data-tone={tone !== 'visit' && heapTone(step, parentIndex) === tone ? tone : undefined}
+            key={index}
+            x1={parent.x}
+            y1={parent.y}
+            x2={child.x}
+            y2={child.y}
+            strokeWidth="1.5"
+          />
+        );
+      })}
+      {positions.map(({ x, y, level }, index) => (
+        <g
+          className="graph-node"
+          data-tone={heapTone(step, index)}
+          data-depth-state={
+            step.swappedIndices?.includes(index)
+              ? 'swapped'
+              : step.comparedIndices?.includes(index)
+                ? 'compared'
+                : 'default'
+          }
+          data-inspecting={index === inspectedIndex || undefined}
+          data-motion-node={ids[index]}
+          key={ids[index]}
+        >
+          <title>
+            Index {index}: {step.heap[index]}
+          </title>
+          <rect
+            className="fill-node"
+            x={x - 22}
+            y={y - 17}
+            width="44"
+            height="34"
+            rx="4"
+            data-depth-shape="heap"
+            data-depth-node={ids[index]}
+            data-depth-layer={16 - level * 11}
+            data-depth={heapTone(step, index) === 'visit' ? (index === 0 ? 0.75 : 0.28) : 1}
+          />
+          <text
+            className="trace-node-text"
+            x={x}
+            y={y}
+            textAnchor="middle"
+            dominantBaseline="central"
+          >
+            {step.heap[index]}
+          </text>
+        </g>
+      ))}
+    </svg>
+  );
+}
+
+function heapTone(step: HeapStep, index: number) {
+  if (step.swappedIndices?.includes(index)) return 'swap';
+  if (step.comparedIndices?.includes(index)) return 'compare';
+  return 'visit';
+}
+
+function HeapArrayCell({
+  value,
+  index,
+  step,
+  inspected,
+  onInspect,
+}: {
+  value: number;
+  index: number;
+  step: HeapStep;
+  inspected: boolean;
+  onInspect: (index: number | null) => void;
+}) {
+  return (
+    <div
+      className="heap-cell"
+      data-tone={heapTone(step, index)}
+      data-inspecting={inspected || undefined}
+      tabIndex={0}
+      aria-label={`Tree index ${index}, value ${value}`}
+      onPointerEnter={() => onInspect(index)}
+      onPointerLeave={(event) => {
+        if (document.activeElement !== event.currentTarget) onInspect(null);
+      }}
+      onFocus={() => onInspect(index)}
+      onBlur={() => onInspect(null)}
+    >
+      <span>{index}</span>
+      {value}
     </div>
   );
 }

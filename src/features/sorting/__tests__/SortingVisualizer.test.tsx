@@ -1,11 +1,10 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { SortingVisualizer } from '../components/SortingVisualizer';
 
-/** The bars are the only elements with an inline height style inside the canvas. */
 function getBars(container: HTMLElement): HTMLElement[] {
-  return Array.from(container.querySelectorAll<HTMLElement>('div[style*="height"]'));
+  return Array.from(container.querySelectorAll<HTMLElement>('.sort-bar'));
 }
 
 describe('SortingVisualizer rendering', () => {
@@ -16,12 +15,12 @@ describe('SortingVisualizer rendering', () => {
     expect(bars).toHaveLength(18);
   });
 
-  it('gives every bar a positive percentage height (regression: bars collapsed to 0)', () => {
+  it('gives every bar a positive scale (regression: bars collapsed to 0)', () => {
     const { container } = render(<SortingVisualizer />);
     for (const bar of getBars(container)) {
-      const height = bar.style.height;
-      expect(height).toMatch(/%$/);
-      expect(Number.parseFloat(height)).toBeGreaterThan(0);
+      const scale = bar.style.transform.match(/^scaleY\((.+)\)$/);
+      expect(scale).not.toBeNull();
+      expect(Number(scale?.[1])).toBeGreaterThan(0);
     }
   });
 
@@ -31,14 +30,14 @@ describe('SortingVisualizer rendering', () => {
     // It is also positioned by index so a swap can slide it to a new slot.
     const column = getBars(container)[0].parentElement;
     expect(column?.className).toContain('inset-y-0');
-    expect(column?.style.left).toMatch(/%$/);
+    expect(column?.style.transform).toMatch(/^translateX\(\d+%\)$/);
   });
 
   it('lays bars out at distinct horizontal positions', () => {
     const { container } = render(<SortingVisualizer />);
-    const lefts = getBars(container).map((bar) => bar.parentElement!.style.left);
+    const positions = getBars(container).map((bar) => bar.parentElement!.style.transform);
     // One bar per slot, no two sharing a position (no overlap).
-    expect(new Set(lefts).size).toBe(lefts.length);
+    expect(new Set(positions).size).toBe(positions.length);
   });
 
   it('keeps bars rendered after changing the algorithm', async () => {
@@ -73,6 +72,24 @@ describe('SortingVisualizer rendering', () => {
   it('exposes the bar chart to assistive tech', () => {
     render(<SortingVisualizer />);
     expect(screen.getByRole('img', { name: /bar chart/i })).toBeInTheDocument();
+  });
+
+  it('keeps the current comparison and array when switching chart views', () => {
+    render(<SortingVisualizer />);
+    fireEvent.click(screen.getByRole('button', { name: 'Next step' }));
+    const chart = screen.getByRole('img', { name: /bar chart.*step 2 of/i });
+    const values = chart.getAttribute('aria-description');
+
+    for (const view of ['2D', '3D']) {
+      const button = screen.getByRole('button', { name: view });
+      expect(fireEvent.keyDown(button, { key: ' ' })).toBe(true);
+      fireEvent.click(button);
+      expect(button).toHaveAttribute('aria-pressed', 'true');
+      expect(chart).toHaveAttribute('aria-description', values);
+      expect(chart).toHaveAccessibleName(/step 2 of/i);
+      expect(screen.getByText(/compare 44 and 68/i)).toBeInTheDocument();
+    }
+    expect(screen.getByRole('button', { name: /^Play$/ })).toBeInTheDocument();
   });
 
   it('describes the custom-array input with its hint text', () => {

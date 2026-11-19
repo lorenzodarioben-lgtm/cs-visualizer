@@ -1,3 +1,4 @@
+import { CaretDown, Pulse } from '@phosphor-icons/react';
 import type { ReactNode } from 'react';
 
 export type ExplanationContent = {
@@ -17,58 +18,54 @@ type ExplanationPanelProps = {
 
 export function ExplanationPanel({ content, children }: ExplanationPanelProps) {
   return (
-    <aside className="panel grid gap-4 p-4 sm:p-5">
-      <div className="border-b border-slate-200/70 pb-3 dark:border-slate-800">
-        <p className="control-label">Explanation</p>
-        <h2 className="mt-1.5 text-lg font-bold heading-strong">{content.title}</h2>
+    <aside className="inspector" aria-label={`${content.title} explanation`}>
+      <div className="stage-header inspector-header">
+        <h3>
+          <Pulse size={17} aria-hidden="true" /> Execution
+        </h3>
       </div>
 
-      <div
-        aria-live="polite"
-        className="rounded-lg border-l-2 border-indigo-500 bg-indigo-50/70 px-3.5 py-3 dark:bg-indigo-500/10"
-      >
-        <p className="control-label text-indigo-600 dark:text-indigo-300">Current step</p>
-        <p className="mt-1.5 text-sm leading-6 text-indigo-950 dark:text-indigo-50">{content.currentStep}</p>
+      <div className="current-step">
+        <h4 className="control-label">Current step</h4>
+        <p aria-live="polite">{content.currentStep}</p>
       </div>
 
-      <div>
-        <p className="control-label">Concept</p>
-        <p className="mt-1.5 text-sm leading-6 text-body">{content.concept}</p>
-      </div>
-
-      <div className="grid gap-2 sm:grid-cols-2">
-        <ComplexityTile label="Time" value={content.timeComplexity} />
-        <ComplexityTile label="Space" value={content.spaceComplexity} />
-      </div>
-
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
-        <InfoList title="Use cases" items={content.useCases} />
-        <InfoList title="Edge cases" items={content.edgeCases} />
-      </div>
       {children}
-    </aside>
-  );
-}
 
-function ComplexityTile({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="viz-card p-3">
-      <p className="control-label">{label}</p>
-      <p className="mt-1 font-mono text-sm font-semibold text-slate-900 dark:text-slate-100">{value}</p>
-    </div>
+      <div className="inspector-concept">
+        <h4 className="control-label">How it works</h4>
+        <p>{content.concept}</p>
+        <dl className="complexity-grid">
+          <div>
+            <dt>Time</dt>
+            <dd>{content.timeComplexity}</dd>
+          </div>
+          <div>
+            <dt>Space</dt>
+            <dd>{content.spaceComplexity}</dd>
+          </div>
+        </dl>
+        <details className="inspector-notes">
+          <summary className="focus-ring">
+            Use cases and edge cases <CaretDown size={12} aria-hidden="true" />
+          </summary>
+          <div className="inspector-lists">
+            <InfoList title="Use cases" items={content.useCases} />
+            <InfoList title="Edge cases" items={content.edgeCases} />
+          </div>
+        </details>
+      </div>
+    </aside>
   );
 }
 
 function InfoList({ title, items }: { title: string; items: string[] }) {
   return (
     <div>
-      <p className="control-label">{title}</p>
-      <ul className="mt-2 space-y-1.5 text-sm leading-5 text-body">
+      <h4 className="control-label">{title}</h4>
+      <ul>
         {items.map((item) => (
-          <li className="flex gap-2.5" key={item}>
-            <span aria-hidden="true" className="mt-[0.4rem] h-1 w-1 shrink-0 rounded-full bg-indigo-400 dark:bg-indigo-500" />
-            <span>{item}</span>
-          </li>
+          <li key={item}>{item}</li>
         ))}
       </ul>
     </div>
