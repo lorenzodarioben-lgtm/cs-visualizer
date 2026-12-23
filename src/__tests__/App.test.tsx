@@ -1,45 +1,58 @@
-import { render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import App from '../App';
 
-afterEach(() => window.localStorage.clear());
+const LABELS = ['Sorting', 'Graph', 'Pathfinding', 'Heap', 'Linked List', 'State Machine'];
 
-describe('App smoke test', () => {
-  it('renders the hero and all six visualizers in the nav', () => {
+beforeEach(() => {
+  window.localStorage.clear();
+  window.location.hash = '';
+  vi.stubGlobal('scrollTo', vi.fn());
+});
+
+const nav = () => screen.getByRole('navigation', { name: /visualizers/i });
+
+describe('App', () => {
+  it('opens on the home page with all six visualizers in the nav', () => {
     render(<App />);
-    expect(screen.getByRole('heading', { level: 1, name: /CS Visualizer/i })).toBeInTheDocument();
-    const nav = screen.getByRole('navigation', { name: /visualizers/i });
-    for (const label of [
-      'Sorting',
-      'Graph',
-      'Pathfinding',
-      'Heap',
-      'Linked List',
-      'State Machine',
-    ]) {
-      expect(within(nav).getByRole('button', { name: new RegExp(label, 'i') })).toBeInTheDocument();
-    }
+    expect(
+      screen.getByRole('heading', { level: 1, name: /watch algorithms think/i }),
+    ).toBeInTheDocument();
+    for (const label of LABELS)
+      expect(within(nav()).getByRole('button', { name: label })).toBeInTheDocument();
+    expect(screen.getAllByRole('heading', { level: 2 })).toHaveLength(6);
   });
 
-  it('defaults to the sorting visualizer', () => {
-    render(<App />);
-    expect(screen.getByRole('heading', { name: /^Bubble Sort$/i })).toBeInTheDocument();
-  });
-
-  it('switches to the pathfinding visualizer when its nav card is clicked', async () => {
+  it('opens a visualizer from the nav, puts it in the address and remembers it', async () => {
     const user = userEvent.setup();
     render(<App />);
-    const nav = screen.getByRole('navigation', { name: /visualizers/i });
-    await user.click(within(nav).getByRole('button', { name: /Pathfinding/i }));
-    expect(screen.getByRole('heading', { name: /^A\* Search$/i })).toBeInTheDocument();
+    await user.click(within(nav()).getByRole('button', { name: 'Pathfinding' }));
+    expect(screen.getByRole('heading', { level: 1, name: /^A\* Search$/i })).toBeInTheDocument();
+    expect(window.location.hash).toBe('#/pathfinding');
     expect(window.localStorage.getItem('cs-visualizer:active')).toBe(JSON.stringify('pathfinding'));
   });
 
-  it('exposes an accessible theme toggle', () => {
+  it('opens straight on the visualizer named in the address', () => {
+    window.location.hash = '#/heap';
     render(<App />);
-    expect(
-      screen.getByRole('button', { name: /switch to (dark|light) theme/i }),
-    ).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'Min-heap' })).toBeInTheDocument();
+  });
+
+  it('jumps between visualizers with the number keys, but not while typing', async () => {
+    render(<App />);
+    await act(async () => void fireEvent.keyDown(window, { key: '1' }));
+    expect(screen.getByRole('heading', { level: 1, name: 'Bubble Sort' })).toBeInTheDocument();
+    fireEvent.keyDown(screen.getByLabelText(/your own values/i), { key: '4' });
+    expect(screen.getByRole('heading', { level: 1, name: 'Bubble Sort' })).toBeInTheDocument();
+  });
+
+  it('switches the lights and remembers the choice', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(screen.getByRole('button', { name: 'Switch to dark theme' }));
+    expect(document.documentElement).toHaveClass('dark');
+    await user.click(screen.getByRole('button', { name: 'Switch to light theme' }));
+    expect(document.documentElement).not.toHaveClass('dark');
   });
 });

@@ -1,185 +1,288 @@
-import { Shuffle } from '@phosphor-icons/react';
-import { useMemo, useState } from 'react';
-import { SliderControl } from '../../../components/controls/SliderControl';
-import { SelectControl } from '../../../components/controls/SelectControl';
+import { FlagCheckered, Shuffle } from '../../../components/icons';
+import { useCallback, useMemo, useState, type CSSProperties } from 'react';
 import { ControlButton } from '../../../components/controls/ControlButton';
-import { ExplanationPanel } from '../../../components/explanation/ExplanationPanel';
-import { PseudocodePanel } from '../../../components/explanation/PseudocodePanel';
-import type { StatusMap } from '../../../components/visualization/StatusBadge';
-import { SortChart } from './SortChart';
-import { PlaybackControls } from '../../../components/layout/PlaybackControls';
-import { VisualizerHeading } from '../../../components/layout/VisualizerHeading';
+import { HeadlineChoice } from '../../../components/controls/SegmentedControl';
+import { SliderControl } from '../../../components/controls/SliderControl';
+import { Lab } from '../../../components/lab/Lab';
+import { Legend } from '../../../components/lab/Legend';
+import { Transport } from '../../../components/lab/Transport';
 import {
   speedToDelayMs,
   useAnimationController,
 } from '../../../lib/animation/useAnimationController';
+import { useReducedMotion } from '../../../lib/animation/useReducedMotion';
 import { clampNumber, parseNumberList } from '../../../lib/utils/arrays';
-import { generateSortSteps, randomArray } from '../algorithms/sortingAlgorithms';
+import type { Tone } from '../../../stage/palette';
+import { createRace, type RaceLane, type RaceStep } from '../algorithms/race';
 import { SORT_INFO } from '../algorithms/sortInfo';
-import type { SortAlgorithm, SortStep } from '../sortingTypes';
+import { generateSortSteps, randomArray } from '../algorithms/sortingAlgorithms';
+import type { SortAction, SortAlgorithm, SortStep } from '../sortingTypes';
+import { SortChart } from './SortChart';
 
-/**
- * Keep the slide a little shorter than the gap between steps so a swap always
- * finishes before the next step begins, and cap it so slow speeds are not
- * sluggish.
- */
+const ALGORITHMS: SortAlgorithm[] = ['bubble', 'selection', 'insertion', 'merge', 'quick'];
+const GROWTH: Record<SortAlgorithm, string> = {
+  bubble: 'n²',
+  selection: 'n²',
+  insertion: 'n²',
+  merge: 'n log n',
+  quick: 'n log n',
+};
+const OPTIONS = ALGORITHMS.map((value) => ({
+  value,
+  label: SORT_INFO[value].label.replace(' Sort', ''),
+  note: GROWTH[value],
+}));
+const STARTER = [44, 68, 30, 85, 53, 22, 72, 93, 59, 36, 78, 48, 18, 62, 88, 39, 68, 27];
+const LEGEND = [
+  { label: 'Compare', tone: 'compare' },
+  { label: 'Swap or write', tone: 'swap' },
+  { label: 'Pivot', tone: 'pivot' },
+  { label: 'Sorted', tone: 'done' },
+] as const;
+const ACTION_TONE: Record<SortAction, Tone> = {
+  initial: 'idle',
+  compare: 'compare',
+  swap: 'swap',
+  overwrite: 'swap',
+  'mark-sorted': 'done',
+  pivot: 'pivot',
+  partition: 'active',
+  complete: 'done',
+};
+
+/** Shorter than the gap between steps, so a slide always lands before the next one starts. */
 function slideDurationMs(stepDelayMs: number): number {
   return Math.round(Math.min(520, Math.max(60, stepDelayMs * 0.8)));
 }
 
-const algorithms: SortAlgorithm[] = ['bubble', 'selection', 'insertion', 'merge', 'quick'];
-const starterArray = [44, 68, 30, 85, 53, 22, 72, 93, 59, 36, 78, 48, 18, 62, 88, 39, 68, 27];
+const toneOfStep = (step: SortStep) => ACTION_TONE[step.action];
+const toneOfRace = (step: RaceStep): Tone => (step.finished.length ? 'done' : 'compare');
+const pitchOfRace = (step: RaceStep) => step.finished.length / ALGORITHMS.length;
 
-const ACTION_STATUS: StatusMap<SortStep['action']> = {
-  initial: { tone: 'neutral', label: 'Ready' },
-  compare: { tone: 'compare', label: 'Comparing' },
-  swap: { tone: 'swap', label: 'Swapping' },
-  overwrite: { tone: 'swap', label: 'Writing' },
-  'mark-sorted': { tone: 'done', label: 'Locked in' },
-  pivot: { tone: 'pivot', label: 'Pivot' },
-  partition: { tone: 'active', label: 'Partitioning' },
-  complete: { tone: 'done', label: 'Sorted' },
-};
+function pitchOfStep({ highlights, array }: SortStep) {
+  const index = highlights.swapping?.[0] ?? highlights.comparing?.[0] ?? highlights.pivot;
+  return index === undefined ? 0.5 : array[index] / 100;
+}
 
 export function SortingVisualizer() {
   const [algorithm, setAlgorithm] = useState<SortAlgorithm>('bubble');
-  const [arraySize, setArraySize] = useState(starterArray.length);
-  const [speed, setSpeed] = useState(55);
-  const [array, setArray] = useState(starterArray);
+  const [racing, setRacing] = useState(false);
+  const [array, setArray] = useState(STARTER);
+  const [speed, setSpeed] = useState(80);
   const [customInput, setCustomInput] = useState('');
   const [inputError, setInputError] = useState<string | null>(null);
+  const reduced = useReducedMotion();
 
   const steps = useMemo(() => generateSortSteps(algorithm, array), [algorithm, array]);
-  const stepDelayMs = speedToDelayMs(speed);
-  const controller = useAnimationController<SortStep>(steps, stepDelayMs);
-  const current = controller.currentStep ?? steps[0];
+  const race = useMemo(
+    () => (racing ? createRace(ALGORITHMS, array) : { lanes: [], steps: [] }),
+    [array, racing],
+  );
+  const delay = speedToDelayMs(speed);
+  const solo = useAnimationController<SortStep>(steps, delay);
+  const contest = useAnimationController<RaceStep>(race.steps, delay);
+  const current = solo.currentStep ?? steps[0];
   const info = SORT_INFO[algorithm];
-  const durationMs = slideDurationMs(stepDelayMs);
-  const status = ACTION_STATUS[current.action];
+  const duration = reduced ? 0 : slideDurationMs(delay);
+  const tick = contest.currentStepIndex;
+  const atStart = solo.currentStepIndex === 0;
 
-  function generateNewArray(size = arraySize) {
-    setArray(randomArray(size));
-    setInputError(null);
-  }
+  const onEdit = useCallback((index: number, value: number) => {
+    setArray((values) => values.map((item, i) => (i === index ? value : item)));
+  }, []);
+
+  const scene = useMemo(
+    () =>
+      racing
+        ? {
+            lanes: race.lanes.map((lane) => {
+              const step = lane.steps[Math.min(tick, lane.steps.length - 1)];
+              return {
+                key: lane.algorithm,
+                name: SORT_INFO[lane.algorithm].label.replace(' Sort', ''),
+                step,
+                rank: step.action === 'complete' ? lane.rank : undefined,
+              };
+            }),
+            pace: delay,
+          }
+        : {
+            lanes: [{ key: 'solo', name: info.label, step: current }],
+            pace: delay,
+            onEdit: atStart ? onEdit : undefined,
+          },
+    [atStart, current, delay, info.label, onEdit, race.lanes, racing, tick],
+  );
 
   function applyCustomArray() {
     const values = parseNumberList(customInput).map((value) =>
       clampNumber(Math.round(value), 1, 100),
     );
     if (values.length < 2) {
-      setInputError('Enter at least two numbers (1-100), separated by commas.');
+      setInputError('Enter at least two numbers from 1 to 100, separated by commas.');
       return;
     }
-    const trimmed = values.slice(0, 42);
-    setArray(trimmed);
-    setArraySize(trimmed.length);
+    setArray(values.slice(0, 42));
     setInputError(null);
   }
 
-  return (
-    <section className="viz-section sort-workspace" data-tone={status.tone}>
-      <VisualizerHeading
-        title={info.label}
-        description="Follow the comparisons and swaps that put a list in order."
-      />
-      <div className="viz-column">
-        <div className="viz-stage sort-stage" data-playing={controller.isPlaying || undefined}>
-          <SortChart
-            step={current}
-            algorithmName={info.label}
-            stepIndex={controller.currentStepIndex}
-            totalSteps={controller.totalSteps}
-            durationMs={durationMs}
-            status={status}
-            playback={
-              <PlaybackControls controller={controller} speed={speed} onSpeedChange={setSpeed} />
-            }
-          />
-        </div>
-        <div className="viz-settings">
-          <div className="control-tray sm:grid-cols-2 xl:grid-cols-4">
-            <SelectControl
-              label="Algorithm"
-              value={algorithm}
-              onChange={setAlgorithm}
-              options={algorithms.map((item) => ({ value: item, label: SORT_INFO[item].label }))}
-            />
-            <SliderControl
-              label="Array size"
-              min={2}
-              max={42}
-              value={arraySize}
-              onChange={(value) => {
-                setArraySize(value);
-                generateNewArray(value);
-              }}
-            />
-            <div className="flex items-end">
-              <ControlButton className="w-full" onClick={() => generateNewArray()}>
-                <Shuffle size={16} aria-hidden="true" /> Random array
-              </ControlButton>
-            </div>
-          </div>
+  const picture = racing
+    ? `Five algorithms sorting the same ${array.length} values, step ${tick + 1} of ${race.steps.length}`
+    : `${info.label} bar chart of ${array.length} values, step ${solo.currentStepIndex + 1} of ${steps.length}`;
 
+  return (
+    <Lab
+      room="sorting"
+      title={racing ? 'Sorting race' : info.label}
+      description={
+        racing
+          ? 'Same values, one step each per tick. The algorithm that needs the fewest steps wins.'
+          : 'Drag a bar to change its value, then press play.'
+      }
+      sign={racing ? 'Race' : info.label.replace(' Sort', '')}
+      scene={scene}
+      narration={racing ? commentary(race.lanes, tick) : current.description}
+      pseudocode={racing ? undefined : info.pseudocode}
+      activeLine={current.codeLine}
+      facts={info}
+      picture={picture}
+      flat={
+        racing ? (
+          <div className="flat race-charts">
+            {race.lanes.map((lane) => (
+              <SortChart
+                key={lane.algorithm}
+                step={lane.steps[Math.min(tick, lane.steps.length - 1)]}
+                label={`${SORT_INFO[lane.algorithm].label} bar chart`}
+                durationMs={duration}
+              />
+            ))}
+          </div>
+        ) : (
+          <SortChart step={current} label={picture} durationMs={duration} />
+        )
+      }
+      overlay={<Legend items={LEGEND} />}
+      aside={racing ? <Leaderboard lanes={race.lanes} tick={tick} /> : null}
+      controls={
+        <>
+          <HeadlineChoice
+            label="Algorithm"
+            value={racing ? ('' as SortAlgorithm) : algorithm}
+            options={OPTIONS}
+            onChange={(next) => {
+              setRacing(false);
+              setAlgorithm(next);
+            }}
+          />
+          <ControlButton
+            variant={racing ? 'primary' : 'secondary'}
+            aria-pressed={racing}
+            onClick={() => setRacing((value) => !value)}
+          >
+            <FlagCheckered size={19} weight="fill" aria-hidden="true" /> Race all five
+          </ControlButton>
+          <SliderControl
+            label="Array size"
+            min={2}
+            max={42}
+            value={array.length}
+            onChange={(size) => setArray(randomArray(size))}
+          />
+          <ControlButton onClick={() => setArray(randomArray(array.length))}>
+            <Shuffle size={18} weight="bold" aria-hidden="true" /> Shuffle values
+          </ControlButton>
           <form
-            className="array-form grid gap-2"
+            className="field"
             onSubmit={(event) => {
               event.preventDefault();
               applyCustomArray();
             }}
           >
-            <span className="control-label">Custom array</span>
-            <div className="flex flex-col gap-2 sm:flex-row">
+            <label className="label" htmlFor="custom-array">
+              Your own values
+            </label>
+            <div className="input-row">
               <input
-                className="control-input flex-1"
+                id="custom-array"
+                className="input"
                 value={customInput}
-                placeholder="e.g. 42, 8, 15, 4, 23, 16"
-                aria-label="Custom array values"
+                placeholder="42, 8, 15, 4, 23"
                 aria-invalid={inputError !== null}
                 aria-describedby="custom-array-hint"
                 onChange={(event) => setCustomInput(event.target.value)}
               />
-              <ControlButton type="submit" variant="secondary">
-                Use my array
-              </ControlButton>
-              <ControlButton
-                type="button"
-                variant="ghost"
-                onClick={() => setCustomInput(array.join(', '))}
-              >
-                Copy current
-              </ControlButton>
+              <ControlButton type="submit">Use</ControlButton>
             </div>
-            {inputError ? (
-              <p
-                id="custom-array-hint"
-                role="alert"
-                className="text-xs font-semibold text-rose-600 dark:text-rose-400"
-              >
-                {inputError}
-              </p>
-            ) : (
-              <p id="custom-array-hint" className="text-xs text-slate-500 dark:text-slate-400">
-                Values are rounded and clamped to 1-100 (up to 42 items).
-              </p>
-            )}
+            <p
+              id="custom-array-hint"
+              className="hint"
+              role={inputError ? 'alert' : undefined}
+              data-error={inputError ? true : undefined}
+            >
+              {inputError ?? 'Rounded and clamped to 1-100, up to 42 values.'}
+            </p>
           </form>
-        </div>
-      </div>
+        </>
+      }
+      dock={
+        racing ? (
+          <Transport
+            key="race"
+            room="sorting"
+            controller={contest}
+            steps={race.steps}
+            toneOf={toneOfRace}
+            pitchOf={pitchOfRace}
+            speed={speed}
+            onSpeedChange={setSpeed}
+          />
+        ) : (
+          <Transport
+            key="solo"
+            room="sorting"
+            controller={solo}
+            steps={steps}
+            toneOf={toneOfStep}
+            pitchOf={pitchOfStep}
+            speed={speed}
+            onSpeedChange={setSpeed}
+          />
+        )
+      }
+    />
+  );
+}
 
-      <ExplanationPanel
-        content={{
-          title: info.label,
-          currentStep: current.description,
-          concept: info.concept,
-          timeComplexity: info.timeComplexity,
-          spaceComplexity: info.spaceComplexity,
-          useCases: info.useCases,
-          edgeCases: info.edgeCases,
-        }}
-      >
-        <PseudocodePanel lines={info.pseudocode} activeLine={current.codeLine} />
-      </ExplanationPanel>
-    </section>
+function commentary(lanes: RaceLane[], tick: number) {
+  const done = lanes
+    .filter((lane) => tick >= lane.steps.length - 1)
+    .sort((a, b) => a.steps.length - b.steps.length);
+  const name = (lane: RaceLane) => SORT_INFO[lane.algorithm].label;
+  if (done.length === 0)
+    return tick === 0 ? 'Five lanes, one array. Press play.' : 'All five are still working.';
+  const latest = done[done.length - 1];
+  if (done.length === 1) return `${name(latest)} wins in ${latest.steps.length} steps.`;
+  return `${name(latest)} finishes after ${latest.steps.length} steps.`;
+}
+
+function Leaderboard({ lanes, tick }: { lanes: RaceLane[]; tick: number }) {
+  return (
+    <ol className="board" aria-label="Race progress">
+      {lanes.map((lane) => {
+        const total = lane.steps.length;
+        const done = tick >= total - 1;
+        return (
+          <li
+            key={lane.algorithm}
+            data-done={done || undefined}
+            style={{ '--progress': Math.min(1, tick / Math.max(1, total - 1)) } as CSSProperties}
+          >
+            <span>{SORT_INFO[lane.algorithm].label}</span>
+            <span>{done ? `#${lane.rank}, ${total} steps` : Math.min(tick + 1, total)}</span>
+          </li>
+        );
+      })}
+    </ol>
   );
 }

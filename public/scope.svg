@@ -1,4 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
-  <rect width="32" height="32" rx="5" fill="#ffbd6f"/>
-  <path d="M10 24v-5m4 5V14m4 10v-7m4 7V9" stroke="#2c1709" stroke-width="2"/>
+  <rect width="32" height="32" rx="8" fill="#2433ff"/>
+  <rect x="7" y="16" width="5" height="9" rx="1.5" fill="#fff"/>
+  <rect x="13.5" y="6" width="5" height="19" rx="1.5" fill="#ffe01a"/>
+  <rect x="20" y="11" width="5" height="14" rx="1.5" fill="#fff"/>
 </svg>

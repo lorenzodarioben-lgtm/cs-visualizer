@@ -20,23 +20,23 @@ export function SliderControl({
   onChange,
 }: SliderControlProps) {
   return (
-    <label className="grid min-w-0 gap-2">
-      <span className="control-label flex items-center justify-between gap-2">
-        <span className="min-w-0 truncate">{label}</span>
-        <span className="slider-value" aria-hidden="true">
+    <label className="field">
+      <span className="label">
+        <span>{label}</span>
+        <span className="label-value" aria-hidden="true">
           {value}
           {suffix}
         </span>
       </span>
       <input
-        className="range-input focus-ring"
+        className="slider"
         type="range"
         min={min}
         max={max}
         step={step}
         value={value}
         aria-valuetext={suffix ? `${value}${suffix}` : undefined}
-        style={{ '--range-progress': `${((value - min) / (max - min)) * 100}%` } as CSSProperties}
+        style={{ '--fill': `${((value - min) / (max - min)) * 100}%` } as CSSProperties}
         onChange={(event) => onChange(Number(event.target.value))}
       />
     </label>

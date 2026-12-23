@@ -1,5 +1,6 @@
 /* This is a static catalogue module, not a component module. */
 import type { ReactNode } from 'react';
+import { VISUALIZER_ORDER, type VisualizerKey } from './order';
 import {
   ChartBar,
   Circuitry,
@@ -7,15 +8,9 @@ import {
   LinkSimpleHorizontal,
   ShareNetwork,
   TreeStructure,
-} from '@phosphor-icons/react';
+} from '../components/icons';
 
-export type VisualizerKey =
-  | 'sorting'
-  | 'graph'
-  | 'pathfinding'
-  | 'heap'
-  | 'linked-list'
-  | 'state-machine';
+export type { VisualizerKey } from './order';
 
 export type VisualizerMeta = {
   key: VisualizerKey;
@@ -32,41 +27,41 @@ export const VISUALIZERS: VisualizerMeta[] = [
     key: 'sorting',
     label: 'Sorting',
     description: 'Bubble, selection, insertion, merge, quick',
-    icon: <ChartBar size={ICON_SIZE} weight="bold" />,
+    icon: <ChartBar size={ICON_SIZE} weight="fill" />,
   },
   {
     key: 'graph',
     label: 'Graph',
     description: 'BFS and DFS traversal',
-    icon: <ShareNetwork size={ICON_SIZE} weight="bold" />,
+    icon: <ShareNetwork size={ICON_SIZE} weight="fill" />,
   },
   {
     key: 'pathfinding',
     label: 'Pathfinding',
     description: 'Grid BFS, Dijkstra, and A*',
-    icon: <GridFour size={ICON_SIZE} weight="bold" />,
+    icon: <GridFour size={ICON_SIZE} weight="fill" />,
   },
   {
     key: 'heap',
     label: 'Heap',
     description: 'Min-heap and max-heap operations',
-    icon: <TreeStructure size={ICON_SIZE} weight="bold" />,
+    icon: <TreeStructure size={ICON_SIZE} weight="fill" />,
   },
   {
     key: 'linked-list',
     label: 'Linked List',
     description: 'Pointers and node operations',
-    icon: <LinkSimpleHorizontal size={ICON_SIZE} weight="bold" />,
+    icon: <LinkSimpleHorizontal size={ICON_SIZE} weight="fill" />,
   },
   {
     key: 'state-machine',
     label: 'State Machine',
     description: 'Turnstile finite automaton',
-    icon: <Circuitry size={ICON_SIZE} weight="bold" />,
+    icon: <Circuitry size={ICON_SIZE} weight="fill" />,
   },
 ];
 
-export const VISUALIZER_KEYS: VisualizerKey[] = VISUALIZERS.map((item) => item.key);
+export const VISUALIZER_KEYS: VisualizerKey[] = [...VISUALIZER_ORDER];
 
 export function isVisualizerKey(value: unknown): value is VisualizerKey {
   return typeof value === 'string' && (VISUALIZER_KEYS as string[]).includes(value);

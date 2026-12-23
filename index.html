@@ -1,22 +1,35 @@
 <!doctype html>
-<html lang="en" class="dark">
+<html lang="en">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="description" content="Interactive data structures and algorithms visualizer." />
+    <meta
+      name="description"
+      content="Watch algorithms think. Play, pause and poke sorting, graphs, pathfinding, heaps, linked lists and state machines in 3D."
+    />
+    <meta name="theme-color" content="#2433ff" />
     <link rel="icon" href="/scope.svg" type="image/svg+xml" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="CS Visualizer: watch algorithms think" />
+    <meta
+      property="og:description"
+      content="Six data structures and algorithms you can play, pause, rewind and poke, in 3D."
+    />
+    <meta property="og:url" content="https://cs-visualizer-three.vercel.app/" />
+    <meta property="og:image" content="https://cs-visualizer-three.vercel.app/og.jpg" />
+    <meta name="twitter:card" content="summary_large_image" />
     <title>CS Visualizer</title>
     <script>
-      // Apply the saved theme before paint to avoid a flash of the default theme.
+      // Paint the right room colour before anything loads, so there is never a white flash.
       (function () {
+        var dark = false;
         try {
-          var stored = localStorage.getItem('cs-visualizer:theme');
-          if (stored === 'light') {
-            document.documentElement.classList.remove('dark');
-          }
+          dark = localStorage.getItem('cs-visualizer:theme') === 'dark';
         } catch (e) {
-          /* ignore storage access errors */
+          /* storage can be blocked */
         }
+        if (dark) document.documentElement.classList.add('dark');
+        document.documentElement.style.background = dark ? '#04051a' : '#2433ff';
       })();
     </script>
   </head>

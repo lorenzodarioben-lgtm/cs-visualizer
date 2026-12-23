@@ -1,11 +1,17 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import App from '../../../App';
 import { SortingVisualizer } from '../components/SortingVisualizer';
 
 function getBars(container: HTMLElement): HTMLElement[] {
   return Array.from(container.querySelectorAll<HTMLElement>('.sort-bar'));
 }
+
+afterEach(() => {
+  window.location.hash = '';
+  window.localStorage.clear();
+});
 
 describe('SortingVisualizer rendering', () => {
   it('renders one bar per array value on first load', () => {
@@ -24,12 +30,10 @@ describe('SortingVisualizer rendering', () => {
     }
   });
 
-  it('places each bar in a full-height column addressed by index', () => {
+  it('places each bar in a column addressed by index', () => {
     const { container } = render(<SortingVisualizer />);
-    // The regression was a 0-height column; the column must span the row height.
-    // It is also positioned by index so a swap can slide it to a new slot.
     const column = getBars(container)[0].parentElement;
-    expect(column?.className).toContain('inset-y-0');
+    expect(column).toHaveClass('sort-column');
     expect(column?.style.transform).toMatch(/^translateX\(\d+%\)$/);
   });
 
@@ -43,20 +47,30 @@ describe('SortingVisualizer rendering', () => {
   it('keeps bars rendered after changing the algorithm', async () => {
     const user = userEvent.setup();
     const { container } = render(<SortingVisualizer />);
-    const select = screen.getByRole('combobox', { name: /algorithm/i });
-    await user.selectOptions(select, 'quick');
-    expect(getBars(container).length).toBeGreaterThan(0);
-    await user.selectOptions(select, 'merge');
-    expect(getBars(container).length).toBeGreaterThan(0);
+    for (const name of ['Quick', 'Merge']) {
+      await user.click(screen.getByRole('radio', { name }));
+      expect(screen.getByRole('heading', { name: `${name} Sort` })).toBeInTheDocument();
+      expect(getBars(container)).toHaveLength(18);
+    }
+  });
+
+  it('races all five algorithms and ranks them at the end', async () => {
+    const user = userEvent.setup();
+    const { container } = render(<SortingVisualizer />);
+    await user.click(screen.getByRole('button', { name: 'Race all five' }));
+    expect(getBars(container)).toHaveLength(5 * 18);
+    const timeline = screen.getByRole<HTMLInputElement>('slider', { name: 'Jump to step' });
+    fireEvent.change(timeline, { target: { value: timeline.max } });
+    expect(screen.getByRole('list', { name: 'Race progress' })).toHaveTextContent('#1');
   });
 
   it('applies a valid custom array and renders the matching number of bars', async () => {
     const user = userEvent.setup();
     const { container } = render(<SortingVisualizer />);
-    const input = screen.getByLabelText(/custom array values/i);
+    const input = screen.getByLabelText(/your own values/i);
     await user.clear(input);
     await user.type(input, '5, 3, 8, 1');
-    await user.click(screen.getByRole('button', { name: /use my array/i }));
+    await user.click(screen.getByRole('button', { name: 'Use' }));
     expect(getBars(container)).toHaveLength(4);
   });
 
@@ -75,16 +89,18 @@ describe('SortingVisualizer rendering', () => {
   });
 
   it('keeps the current comparison and array when switching chart views', () => {
-    render(<SortingVisualizer />);
+    vi.stubGlobal('scrollTo', vi.fn());
+    window.location.hash = '#/sorting';
+    render(<App />);
     fireEvent.click(screen.getByRole('button', { name: 'Next step' }));
     const chart = screen.getByRole('img', { name: /bar chart.*step 2 of/i });
     const values = chart.getAttribute('aria-description');
 
     for (const view of ['2D', '3D']) {
-      const button = screen.getByRole('button', { name: view });
+      const button = screen.getByRole('radio', { name: view });
       expect(fireEvent.keyDown(button, { key: ' ' })).toBe(true);
       fireEvent.click(button);
-      expect(button).toHaveAttribute('aria-pressed', 'true');
+      expect(button).toHaveAttribute('aria-checked', 'true');
       expect(chart).toHaveAttribute('aria-description', values);
       expect(chart).toHaveAccessibleName(/step 2 of/i);
       expect(screen.getByText(/compare 44 and 68/i)).toBeInTheDocument();
@@ -94,7 +110,7 @@ describe('SortingVisualizer rendering', () => {
 
   it('describes the custom-array input with its hint text', () => {
     render(<SortingVisualizer />);
-    const input = screen.getByLabelText(/custom array values/i);
+    const input = screen.getByLabelText(/your own values/i);
     expect(input).toHaveAttribute('aria-describedby', 'custom-array-hint');
     expect(document.getElementById('custom-array-hint')).toHaveTextContent(/clamped to 1/i);
   });
