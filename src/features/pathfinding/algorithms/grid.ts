@@ -79,3 +79,57 @@ export function randomObstacles(grid: Grid, seed = 1, wallRatio = 0.28): Grid {
   }
   return next;
 }
+
+/**
+ * A maze in which every open cell can be reached. Carved by a depth-first walk over the odd
+ * cells, so it needs a grid with odd dimensions.
+ */
+export function generateMaze(grid: Grid, seed = 1): Grid {
+  const next = cloneGrid(grid);
+  let state = seed * 9301 + 49297;
+  const rand = () => {
+    state = (state * 9301 + 49297) % 233280;
+    return state / 233280;
+  };
+  for (const row of next.cells)
+    for (const cell of row) {
+      cell.wall = true;
+      cell.weight = 1;
+    }
+  const open = ({ row, col }: Coord) => {
+    next.cells[row][col].wall = false;
+  };
+  const stack: Coord[] = [{ row: 1, col: 1 }];
+  open(stack[0]);
+  while (stack.length > 0) {
+    const { row, col } = stack[stack.length - 1];
+    const ways = [
+      { row: row - 2, col },
+      { row: row + 2, col },
+      { row, col: col - 2 },
+      { row, col: col + 2 },
+    ].filter(
+      (to) =>
+        to.row > 0 &&
+        to.col > 0 &&
+        to.row < next.rows - 1 &&
+        to.col < next.cols - 1 &&
+        next.cells[to.row][to.col].wall,
+    );
+    if (ways.length === 0) {
+      stack.pop();
+      continue;
+    }
+    const to = ways[Math.floor(rand() * ways.length)];
+    open({ row: (row + to.row) / 2, col: (col + to.col) / 2 });
+    open(to);
+    stack.push(to);
+  }
+  // Start and target can sit on a wall line; join them to the nearest corridor.
+  for (const point of [next.start, next.end]) {
+    open(point);
+    if (neighbors(next, point.row, point.col).length === 0 && point.row > 0)
+      open({ row: point.row - 1, col: point.col });
+  }
+  return next;
+}

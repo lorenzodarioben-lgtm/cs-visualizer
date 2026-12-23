@@ -7,6 +7,8 @@ export type GraphNode = {
   label: string;
   x: number;
   y: number;
+  /** Depth into the room. Only the 3D view uses it. */
+  z?: number;
 };
 
 export type GraphEdge = {

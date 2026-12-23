@@ -3,7 +3,7 @@ import type { GraphExample } from '../graphTypes';
 export const GRAPH_EXAMPLES: GraphExample[] = [
   {
     id: 'teaching-tree',
-    label: 'Teaching graph',
+    label: 'Tree',
     nodes: [
       { id: 'A', label: 'A', x: 260, y: 50 },
       { id: 'B', label: 'B', x: 140, y: 145 },
@@ -22,7 +22,7 @@ export const GRAPH_EXAMPLES: GraphExample[] = [
   },
   {
     id: 'cycle',
-    label: 'Cyclic graph',
+    label: 'Cycle',
     nodes: [
       { id: 'A', label: 'A', x: 260, y: 45 },
       { id: 'B', label: 'B', x: 430, y: 130 },
@@ -41,7 +41,7 @@ export const GRAPH_EXAMPLES: GraphExample[] = [
   },
   {
     id: 'disconnected',
-    label: 'Disconnected graph',
+    label: 'Two islands',
     nodes: [
       { id: 'A', label: 'A', x: 120, y: 90 },
       { id: 'B', label: 'B', x: 230, y: 170 },
@@ -53,6 +53,45 @@ export const GRAPH_EXAMPLES: GraphExample[] = [
       { from: 'A', to: 'B' },
       { from: 'B', to: 'C' },
       { from: 'X', to: 'Y' },
+    ],
+  },
+  {
+    id: 'constellation',
+    label: 'Constellation',
+    nodes: [
+      { id: 'A', label: 'A', x: 50, y: 150, z: -20 },
+      { id: 'B', label: 'B', x: 130, y: 60, z: 40 },
+      { id: 'C', label: 'C', x: 140, y: 215, z: 60 },
+      { id: 'D', label: 'D', x: 215, y: 130, z: -60 },
+      { id: 'E', label: 'E', x: 212, y: 300, z: 10 },
+      { id: 'F', label: 'F', x: 292, y: 42, z: -30 },
+      { id: 'G', label: 'G', x: 300, y: 190, z: 60 },
+      { id: 'H', label: 'H', x: 300, y: 300, z: -50 },
+      { id: 'I', label: 'I', x: 375, y: 112, z: 10 },
+      { id: 'J', label: 'J', x: 385, y: 238, z: -30 },
+      { id: 'K', label: 'K', x: 452, y: 36, z: 40 },
+      { id: 'L', label: 'L', x: 466, y: 166, z: 50 },
+      { id: 'M', label: 'M', x: 470, y: 298, z: 10 },
+      { id: 'N', label: 'N', x: 52, y: 290, z: -10 },
+    ],
+    edges: [
+      { from: 'A', to: 'B' },
+      { from: 'A', to: 'C' },
+      { from: 'A', to: 'N' },
+      { from: 'B', to: 'D' },
+      { from: 'B', to: 'F' },
+      { from: 'C', to: 'D' },
+      { from: 'C', to: 'E' },
+      { from: 'D', to: 'G' },
+      { from: 'E', to: 'H' },
+      { from: 'F', to: 'I' },
+      { from: 'G', to: 'H' },
+      { from: 'G', to: 'I' },
+      { from: 'G', to: 'J' },
+      { from: 'I', to: 'K' },
+      { from: 'I', to: 'L' },
+      { from: 'J', to: 'M' },
+      { from: 'L', to: 'M' },
     ],
   },
 ];

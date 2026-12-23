@@ -15,7 +15,7 @@ function getStoredTheme(): Theme | null {
 }
 
 export function getInitialTheme(): Theme {
-  return getStoredTheme() ?? 'dark';
+  return getStoredTheme() ?? 'light';
 }
 
 function applyTheme(theme: Theme): void {
@@ -24,7 +24,7 @@ function applyTheme(theme: Theme): void {
 }
 
 /**
- * Uses the dark plotting palette by default and remembers explicit theme choices.
+ * Opens with the lights on and remembers the visitor's choice.
  */
 export function useTheme() {
   const [theme, setThemeState] = useState<Theme>(getInitialTheme);
