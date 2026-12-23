@@ -437,6 +437,8 @@ svg {
     'dock dock dock';
   gap: 1rem clamp(0.75rem, 1.6vw, 1.75rem);
   height: 100svh;
+  /* The controls slide in from below; clipping keeps the page from growing a scrollbar meanwhile. */
+  overflow: clip;
   padding: calc(var(--header) + 0.35rem) var(--edge) 1.1rem;
   pointer-events: none;
   outline: none;
