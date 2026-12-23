@@ -38,11 +38,9 @@ All four must pass. Prefer small, focused commits with
   the logic unit-testable without a DOM.
 - **Every step type extends [`AlgorithmStep`](src/lib/animation/step.ts)**
   (`id`, `description`, optional `codeLine`).
-- **Reuse the design system.** Use `panel`, `viz-card`, `surface-muted`,
-  `control-input`, `pill`, and `canvas-surface` classes plus the shared
-  `ControlButton`, `SelectControl`, `SegmentedControl`, `SliderControl`,
-  `Legend`, `StatusBadge`, `ExplanationPanel`, and `PseudocodePanel` components
-  instead of one-off markup. Everything must work in light **and** dark mode.
+- **Reuse the shared parts.** Build on `Lab`, `Transport`, `Legend`, `ControlButton`,
+  `SegmentedControl`, `HeadlineChoice` and `SliderControl` instead of one-off markup. Colours come
+  from `src/stage/palette.ts`. Everything must work in light **and** dark mode, in 3D and 2D.
 - **Respect motion preferences** via `useReducedMotion` for anything animated.
 
 ## Adding a new visualizer
@@ -54,13 +52,12 @@ All four must pass. Prefer small, focused commits with
      `useAnimationController` (or `useStepSequence` for operation-based
      structures).
    - `__tests__/<name>.test.ts` — cover correctness and edge cases.
-2. **Register it** in [`src/features/visualizers.tsx`](src/features/visualizers.tsx)
-   — add a `VisualizerKey`, a catalogue entry (label, description, icon).
-3. **Wire the component** in [`src/App.tsx`](src/App.tsx)'s switch.
-4. Run the checks above and add a screenshot to `docs/screenshots/`.
-
-Because the nav, persistence guard, and key type all derive from the registry,
-those are the only places you touch.
+2. **Register it** in [`src/features/order.ts`](src/features/order.ts) and
+   [`src/features/visualizers.tsx`](src/features/visualizers.tsx) (label, description, icon).
+3. **Wire the component** into `PAGES` in [`src/App.tsx`](src/App.tsx).
+4. **Build its room**: a world in `src/stage/worlds/`, its state in `src/stage/states.ts`
+   and its colours in `src/stage/palette.ts`.
+5. Run the checks above.
 
 ## Testing tips
 

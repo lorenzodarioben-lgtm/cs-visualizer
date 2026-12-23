@@ -1,6 +1,6 @@
 {
   "name": "cs-visualizer",
-  "version": "1.0.0",
+  "version": "3.0.0",
   "private": true,
   "type": "module",
   "description": "Interactive data structures and algorithms visualizer for computer science learners.",

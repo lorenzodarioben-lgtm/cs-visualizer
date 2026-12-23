@@ -6,21 +6,29 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
-### Design
+## [3.0.0] - 2026-12-24
 
-- **Interface overhaul.** Reworked the visual language into a deliberate
-  "algorithm workbench": Space Grotesk display headings and JetBrains Mono for
-  code, labels, and numeric data; a slim product masthead in place of the
-  marketing hero; a single Phosphor icon family across the navigation and
-  controls; a refined navigation active state; solid hairline-bordered panels
-  with a tinted elevation scale on a restrained plotting-grid backdrop; recessed
-  technical stages for the visualizations; theme-aware graph rendering; and a
-  soft staggered entrance with a smooth light/dark transition. All motion honors
-  reduced-motion, and both themes meet contrast targets. No visualizer behaviour,
-  playback, keyboard interaction, or persisted setting changed.
+### Added
+
+- **A new site from the ground up.** One persistent WebGL stage with a coloured room for each
+  visualizer, a scroll-driven home page, and lights-on and lights-off themes.
+- **Sorting race.** All five algorithms on the same array, with a live leaderboard.
+- **Maze generator** for pathfinding, and a larger 14-node graph.
+- Direct manipulation: drag bars, click graph and list nodes, use the turnstile itself.
+- A timeline that draws the whole run, optional sound, links to each visualizer, and number keys.
+
+- **Pieces carry over between rooms.** Bars become nodes, a maze pours into a heap, and an array
+  splits into five for the race.
 
 ### Changed
 
+- **Softer light.** Active pieces glow in their own colour at a little over half the old strength,
+  and nothing burns out to white, so numbers stay readable.
+- **Smoother.** Shaders compile before they are needed, page motion runs on the graphics card, and
+  the 3D engine and fonts are preloaded.
+- Every visualizer shares one layout, transport and 2D fallback.
+- Styles are plain CSS. Tailwind, PostCSS and Autoprefixer are gone.
+- Logic tests run without a DOM.
 - **Sorting swap animation.** Sorting steps now carry an element-identity array,
   and the bars are keyed by identity and positioned by index. A swap animates as
   the two bars sliding to exchange places — each bar keeps its own height and
