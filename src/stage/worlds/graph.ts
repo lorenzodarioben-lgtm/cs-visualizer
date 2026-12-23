@@ -222,7 +222,10 @@ export class GraphWorld implements World<State> {
         text: node.label,
         ...this.towards(item.x, item.y, item.z, item.w * 0.62),
         size: item.w * 0.82 * (this.hovered === node.id ? 1.2 : 1),
-        color: dim || step.completed.includes(node.id) ? this.pale : DARK_LABEL,
+        color:
+          step.currentNode !== node.id && (dim || step.completed.includes(node.id))
+            ? this.pale
+            : DARK_LABEL,
       });
     }
     for (const item of this.tray.items.values())
